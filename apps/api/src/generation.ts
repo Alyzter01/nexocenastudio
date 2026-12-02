@@ -4,7 +4,8 @@ import {randomUUID} from 'node:crypto';
 import {open,unlink} from 'node:fs/promises';
 import {join} from 'node:path';
 import {z} from 'zod';
-import {publicOutputUrl,type ResolveHost} from './security.js';
+import {publicOutputTarget,type ResolveHost} from './security.js';
+import {pinnedDownload} from './pinned-download.js';
 import {ProviderError,videoInput,type VideoProvider} from '../../../packages/ai-providers/src/runway.js';
 export function registerGeneration(app:FastifyInstance,db:DatabaseSync,provider:VideoProvider,directory:string,env:NodeJS.ProcessEnv=process.env,downloads:{request?:typeof fetch;resolve?:ResolveHost}={}){
  db.exec(`CREATE TABLE IF NOT EXISTS video_quotes(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,project_id TEXT NOT NULL,scene_id TEXT NOT NULL,input TEXT NOT NULL,credits REAL NOT NULL,expires INTEGER NOT NULL);
@@ -64,13 +65,14 @@ export function registerGeneration(app:FastifyInstance,db:DatabaseSync,provider:
   if(locks.has(id))return reply.code(409).send({error:'Importação em andamento'});
   const outputs=z.array(z.url()).parse(JSON.parse(String(row.output||'[]')));
   const hosts=(env.RUNWAY_OUTPUT_HOSTS||'').split(',').map(x=>x.trim()).filter(Boolean);
-  let url:URL;try{url=await publicOutputUrl(outputs[0]||'',hosts,downloads.resolve);}catch{return reply.code(503).send({error:'URL de vídeo não autorizada ou DNS indisponível. Configure somente hosts públicos oficiais de saída.'});}
+  let target:Awaited<ReturnType<typeof publicOutputTarget>>;try{target=await publicOutputTarget(outputs[0]||'',hosts,downloads.resolve);}catch{return reply.code(503).send({error:'URL de vídeo não autorizada ou DNS indisponível. Configure somente hosts públicos oficiais de saída.'});}
   // A resolução DNS é assíncrona: outra importação pode ter terminado enquanto isso.
   const current=db.prepare('SELECT media_id FROM video_jobs WHERE id=?').get(id);if(current?.media_id)return {mediaId:current.media_id};
   if(locks.has(id))return reply.code(409).send({error:'Importação em andamento'});
   locks.add(id);const mediaId=randomUUID();const path=join(directory,'media',mediaId);
   try{
-   const response=await (downloads.request||fetch)(url,{redirect:'error',signal:AbortSignal.timeout(60000)});if(!response.ok||!response.body)throw new Error();
+   const signal=AbortSignal.timeout(60000);
+   const response=downloads.request?await downloads.request(target.url,{redirect:'error',signal}):await pinnedDownload(target.url,target.address,signal);if(!response.ok||!response.body)throw new Error();
    const file=await open(path,'wx',0o600);let size=0;let header=Buffer.alloc(0);
    try{for await(const chunk of response.body){size+=chunk.length;if(size>100*1024*1024)throw new Error();if(header.length<12)header=Buffer.concat([header,chunk]).subarray(0,12);await file.writeFile(chunk);}}finally{await file.close();}
    if(header.toString('ascii',4,8)!=='ftyp')throw new Error();
