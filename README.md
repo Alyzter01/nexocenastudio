@@ -25,6 +25,8 @@ npm run test:e2e
 # PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:e2e
 ```
 
+Os testes exigem o executável OpenSSL no PATH para gerar um certificado temporário no teste HTTPS local. Nenhuma chave real é usada ou salva no repositório.
+
 O CI valida somente a aplicação web e disponibiliza o build estático como artifact. Não publica automaticamente.
 
 ## Produção audiovisual

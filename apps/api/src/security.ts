@@ -29,10 +29,11 @@ const global6=new BlockList();global6.addSubnet('2000::',3,'ipv6');
 for(const [ip,prefix] of [['2001::',23],['2001:db8::',32],['2002::',16],['3fff::',20]] as const)denied.addSubnet(ip,prefix,'ipv6');
 export const publicAddress=(ip:string)=>isIP(ip)===4?!denied.check(ip,'ipv4'):isIP(ip)===6&&global6.check(ip,'ipv6')&&!denied.check(ip,'ipv6');
 export type ResolveHost=(hostname:string)=>Promise<{address:string;family:number}[]>;
-export async function publicOutputUrl(value:string,hosts:string[],resolve:ResolveHost=host=>lookup(host,{all:true,verbatim:true})){
+export async function publicOutputTarget(value:string,hosts:string[],resolve:ResolveHost=host=>lookup(host,{all:true,verbatim:true})){
  const url=new URL(value);
  if(url.protocol!=='https:'||url.username||url.password||url.port||isIP(url.hostname.replaceAll(/[\[\]]/g,''))||!hosts.includes(url.hostname)||url.hostname==='localhost'||url.hostname.endsWith('.localhost')||url.hostname.endsWith('.local'))throw new Error('Destino de vídeo não autorizado');
  let timer:ReturnType<typeof setTimeout>|undefined;let addresses:{address:string;family:number}[];try{addresses=await Promise.race([resolve(url.hostname),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error('DNS timeout')),5000)})]);}finally{if(timer)clearTimeout(timer);}
- if(!addresses.length||addresses.some(a=>!publicAddress(a.address)))throw new Error('Destino de vídeo não público');
- return url;
+ if(!addresses.length||addresses.some(a=>!publicAddress(a.address)||isIP(a.address)!==a.family))throw new Error('Destino de vídeo não público');
+ return {url,address:addresses[0]!};
 }
+export async function publicOutputUrl(value:string,hosts:string[],resolve?:ResolveHost){return (await publicOutputTarget(value,hosts,resolve)).url;}
