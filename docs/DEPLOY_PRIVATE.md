@@ -4,7 +4,7 @@
 
 Navegador mobile/desktop → frontend Vercel (HTTPS) → rewrite `/api/:path*` → Fastify persistente (HTTPS) → SQLite WAL e diretório de mídias em **um volume durável**, uma instância de API. A Runway é chamada somente pelo backend. Não migrar o banco atual nem usar o disco temporário de funções serverless para dados. Um serviço pago Render com persistent disk ou uma VM com disco e backup pode executar este processo; a escolha exige confirmar limites e preços atuais. Plano gratuito sem disco durável não atende. Docker não é necessário para a preparação atual.
 
-O download exige HTTPS, hostname em allowlist e resolução apenas para endereços públicos; a conexão usa um endereço validado sem nova resolução de DNS, mantendo o hostname original para Host, SNI e verificação do certificado. Redirects são recusados. Testes locais cobrem pinagem e TLS, mas não homologam a rede real nem eliminam todos os riscos de SSRF. Como defesa adicional, configure e verifique no ambiente real um firewall de saída que bloqueie redes privadas/reservadas. Não aceite hostnames arbitrários de usuários nem exponha o filesystem como pasta estática.
+Use um proxy de saída/firewall que bloqueie redes privadas/reservadas para downloads externos; o código faz allowlist e checagem de DNS, mas não fixa o IP entre resolução e conexão. Não aceite hostnames arbitrários de usuários. Sem esse controle de egress, a proteção contra DNS rebinding não foi homologada. Não exponha o filesystem como pasta estática.
 
 ## Preparar o backend
 
@@ -27,7 +27,7 @@ O download exige HTTPS, hostname em allowlist e resolução apenas para endereç
 | RUNWAY_CREDITS_PER_SECOND | Tarifa verificada; manter ausente durante preparação sem cobranças |
 | RUNWAY_DAILY_CREDIT_LIMIT | 0 durante preparação; teto global positivo apenas após aprovação financeira |
 | RUNWAY_OUTPUT_HOSTS | Hostnames HTTPS públicos oficiais exatos, sem wildcard |
-| NODE_USE_ENV_PROXY | 1 apenas quando o processo precisa usar proxy herdado; não presuma que protege o download pinado, que usa sua própria conexão HTTPS com `agent: false` |
+| NODE_USE_ENV_PROXY | 1 apenas quando o processo precisa usar proxy herdado |
 | BACKUP_DIR | Destino novo e privado, fora de DATA_DIR, para cada backup |
 
 O aplicativo não lê `.env` automaticamente. Injete pelo gerenciador do serviço. Não use credenciais ou cabeçalhos de autenticação em parâmetros de URL. A rede deve permitir API Runway e hosts de saída somente quando a geração for habilitada. Não use tráfego autenticado do Google Flow.
@@ -72,7 +72,7 @@ Configure headers no host estático: X-Content-Type-Options nosniff; Referrer-Po
 - Cadastro retorna 403; conta diferente do owner não entra; cookies Secure, HttpOnly e SameSite=Lax.
 - Login via domínio Vercel e criação de projeto, upload real, reprodução, AutoSave, fechamento e recarga no celular/desktop.
 - Reinicie a API e confirme projeto/mídia/tarefa preservados. Não use geração paga para esse teste: teste tarefas simuladas em homologação isolada.
-- Confirmar que a aplicação rejeita IPs literais, URLs com credencial, endereços privados/reservados e redirects; testar separadamente o bloqueio de egress para redes privadas no host real, inclusive para o download pinado. Confirmar limites de upload e de disco; assinatura básica não é antivírus nem decodificação completa.
+- Confirmar egress bloqueando IPs privados, endereços literais, URL com credencial e redirects. Confirmar limites de upload e de disco; assinatura básica não é antivírus nem decodificação completa.
 - Monitore 5xx/latência, reinícios, espaço livre (alerta antes de 70–80%), falhas de backup e tarefas UNKNOWN. Logs não devem conter bodies, senhas, Authorization, cookies, URLs assinadas ou queries secretas. Rate limit atual é por endereço observado da conexão; com rewrite o limite pode ser compartilhado. Não habilite trustProxy global sem validar a cadeia de proxies.
 
 ## Backup e restauração
